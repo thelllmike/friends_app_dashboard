@@ -13,6 +13,7 @@ const META = {
   report_threshold: ['Reports before auto-ban', 'Different people reporting the same user within the window below.'],
   report_window_hours: ['Report window (hours)', 'How far back reports count toward the auto-ban.'],
   auto_ban_hours: ['Auto-ban length (hours)', 'How long an automatic ban lasts.'],
+  country_fallback_seconds: ['Country fallback (seconds)', 'With a country filter, connect with anyone online if no one from that country is found within this time. 0 = only that country.'],
   recent_match_minutes: ['Rematch cooldown (minutes)', "Two people won't be matched again for this long. 0 turns it off."],
   supported_languages: ['App languages', 'Language codes, separated by commas.'],
 };
