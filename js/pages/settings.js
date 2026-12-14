@@ -3,6 +3,9 @@ import { h, clear, api, auth, fmtDateTime, money, actionBtn, toast, titleCase } 
 
 const META = {
   maintenance_mode: ['Maintenance mode', 'Stops new matches. Use during upgrades.'],
+  all_features_free: ['All features free', 'Everyone gets every Premium feature (gender filter, priority matching, nudity protection). Purchases are kept.'],
+  suggested_topics: ['Suggested keywords', 'Shown on the home screen next to trending keywords, separated by commas.'],
+  hidden_topics: ['Hidden keywords', 'Never matched on or shown as trending, separated by commas.'],
   chat_enabled: ['In-call text chat', 'Lets matched users send text messages.'],
   gender_filter_enabled: ['Gender filter (Premium)', 'Premium users can choose who they match with.'],
   country_filter_enabled: ['Country filter', 'Everyone can choose which country to match with (free).'],
