@@ -13,6 +13,11 @@ const META = {
   report_threshold: ['Reports before auto-ban', 'Different people reporting the same user within the window below.'],
   report_window_hours: ['Report window (hours)', 'How far back reports count toward the auto-ban.'],
   auto_ban_hours: ['Auto-ban length (hours)', 'How long an automatic ban lasts.'],
+  country_fallback_seconds: ['Country fallback (seconds)', 'With a country filter, connect with anyone online if no one from that country is found within this time. 0 = only that country.'],
+  nudity_check_enabled: ['Nudity check on reports', 'Check the picture sent with a nudity report (NudeNet, on our server) and ban automatically when sure.'],
+  nudity_ban_confidence: ['Auto-ban confidence (%)', 'Ban automatically when the nudity check is at least this sure. Lower scores go to the Reports queue.'],
+  nudity_ban_days: ['Nudity ban (days)', 'Length of an automatic nudity ban. The second one is 3 times longer, later ones 10 times.'],
+  evidence_keep_days: ['Keep report pictures (days)', 'Pictures sent with reports are deleted after this many days.'],
   recent_match_minutes: ['Rematch cooldown (minutes)', "Two people won't be matched again for this long. 0 turns it off."],
   supported_languages: ['App languages', 'Language codes, separated by commas.'],
 };

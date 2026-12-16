@@ -1,5 +1,5 @@
 // Reports queue + review drawer.
-import { h, clear, api, fmtNum, fmtDateTime, fmtDuration, countryName, userCell, pill, titleCase, timeAgo, drawer, closeBtn, fact, pager, actionBtn, toast, avatar, PLATFORM_LABEL } from '../lib.js';
+import { h, clear, api, auth, fmtNum, fmtDateTime, fmtDuration, countryName, userCell, pill, titleCase, timeAgo, drawer, closeBtn, fact, pager, actionBtn, toast, avatar, PLATFORM_LABEL } from '../lib.js';
 import { openUser } from './users.js';
 
 const TABS = [['open', 'Open'], ['actioned', 'Actioned'], ['dismissed', 'Dismissed']];
@@ -8,6 +8,35 @@ const LIMIT = 25;
 export const BAN_OPTIONS = [['24', '24 hours'], ['72', '3 days'], ['168', '7 days'], ['720', '30 days'], ['', 'Permanent']];
 
 const statusPill = (st) => (st === 'open' ? pill('Open', 'open') : st === 'actioned' ? pill('Actioned', 'good') : pill('Dismissed', 'plain'));
+
+const CHECK = {
+  nudity: ['Nudity found', 'bad'], unsure: ['Unsure: please look', 'open'], clean: ['No nudity found', 'good'], error: ['Check failed', 'plain'],
+};
+const checkPill = (v) => (v && CHECK[v] ? pill(CHECK[v][0], CHECK[v][1]) : null);
+
+// The picture sent with a nudity report: loaded with the admin token, blurred until a moderator chooses to see it.
+function evidenceSection(r, id) {
+  const ev = r.evidence;
+  if (!ev) return r.reason === 'nudity_or_sexual' ? h('section', null, h('h3', null, 'Nudity check'),
+    h('p', { class: 'muted' }, 'No picture came with this report (sent from the phone app, after the 10-minute window, or the call never connected).')) : null;
+  const img = h('img', { alt: 'Picture sent with the report', style: { maxWidth: '100%', borderRadius: '10px', filter: 'blur(28px)', display: 'block' } });
+  const wrap = h('div', { style: { overflow: 'hidden', borderRadius: '10px', marginTop: '10px', background: '#111', minHeight: '120px' } }, img);
+  const toggle = h('button', { class: 'btn sec sm', type: 'button', onclick: () => {
+    const hidden = img.style.filter !== 'none';
+    img.style.filter = hidden ? 'none' : 'blur(28px)';
+    toggle.textContent = hidden ? 'Hide picture' : 'Show picture';
+  } }, 'Show picture');
+  fetch(`/admin/reports/${id}/evidence`, { headers: { Authorization: 'Bearer ' + auth.token } })
+    .then((res) => (res.ok ? res.blob() : Promise.reject(new Error(String(res.status)))))
+    .then((b) => { img.src = URL.createObjectURL(b); })
+    .catch(() => { wrap.replaceChildren(h('p', { class: 'muted', style: { padding: '12px' } }, 'The picture has been deleted.')); });
+  const found = (ev.labels || []).filter((l) => l.score >= 0.3).map((l) => `${titleCase(l.class.toLowerCase())} ${Math.round(l.score * 100)}%`);
+  return h('section', null, h('h3', null, 'Nudity check'),
+    h('div', { class: 'row' }, checkPill(ev.verdict), h('span', { class: 'muted', style: { fontSize: '13px' } }, `Model confidence ${Math.round(ev.score * 100)}%`), toggle),
+    found.length ? h('p', { class: 'muted', style: { fontSize: '13px', marginTop: '6px' } }, 'Found: ' + found.join(', ')) : null,
+    wrap,
+    h('p', { class: 'muted', style: { fontSize: '12px', marginTop: '6px' } }, 'Pictures are deleted automatically after the number of days set in Settings.'));
+}
 
 export function openReport(id, onDone) {
   drawer(async ({ close, refresh }) => {
@@ -30,6 +59,7 @@ export function openReport(id, onDone) {
           h('div', { class: 'row', style: { marginTop: '6px' } }, statusPill(r.status), h('span', { class: 'muted', style: { fontSize: '13px' } }, `Reported ${fmtDateTime(r.created_at)}`))),
         closeBtn()),
       r.details ? h('section', null, h('h3', null, 'Reporter wrote'), h('p', null, r.details)) : null,
+      evidenceSection(r, id),
       h('section', null, h('h3', null, 'Reported user'),
         u ? h('div', { class: 'row' }, avatar(u, 'avatar lg'),
           h('div', { style: { flex: '1', minWidth: '0' } },
@@ -92,7 +122,7 @@ export function render(main, { refreshBadge }) {
         h('tbody', null, r.items.map((x) => h('tr', { class: 'click', onclick: (e) => { if (!e.target.closest('button')) openReport(x.id, done); } },
           h('td', null, userCell(x.reported, x.reported_open_reports > 1 ? `${x.reported_open_reports} open reports` : null)),
           h('td', { class: 'muted' }, countryName(x.reported?.country)),
-          h('td', null, titleCase(x.reason)),
+          h('td', null, titleCase(x.reason), x.nudity_check ? ' ' : null, checkPill(x.nudity_check)),
           h('td', null, x.reporter ? x.reporter.display_name || 'No name' : h('span', { class: 'muted' }, 'Deleted')),
           h('td', { class: 'muted' }, timeAgo(x.created_at)),
           h('td', null, statusPill(x.status), ' ', x.reported?.is_banned ? pill('Banned', 'bad') : null),
