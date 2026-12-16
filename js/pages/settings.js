@@ -147,8 +147,48 @@ function adminsCard() {
   return card;
 }
 
+function pushCard() {
+  const card = h('section', { class: 'card' }, h('div', { class: 'empty' }, 'Loading…'));
+  const editable = auth.can('settings:manage');
+  const load = async () => {
+    let st;
+    try { st = await api('/admin/push'); } catch (e) { clear(card).append(h('div', { class: 'empty' }, e.message)); return; }
+    const title = h('input', { class: 'input wide', maxlength: '60', placeholder: 'e.g. Lots of people are online', disabled: !editable, 'aria-label': 'Notification title' });
+    const body = h('textarea', { class: 'input wide', maxlength: '180', rows: '3', placeholder: 'e.g. Come say hi, it’s busy right now!', disabled: !editable,
+      'aria-label': 'Notification message', style: { resize: 'vertical', minHeight: '72px', paddingTop: '10px' } });
+    const count = h('small', { class: 'muted' }, '0 / 180');
+    body.addEventListener('input', () => { count.textContent = `${body.value.length} / 180`; });
+    let armed = null;
+    const send = actionBtn(`Send to ${st.phones.toLocaleString()} ${st.phones === 1 ? 'phone' : 'phones'}`, 'pri', async (b) => {
+      if (!title.value.trim() || !body.value.trim()) throw new Error('Write a title and a message');
+      if (!armed) { // first click asks to confirm
+        b.textContent = 'Click again to send now';
+        armed = setTimeout(() => { armed = null; if (b.isConnected) b.textContent = `Send to ${st.phones.toLocaleString()} phones`; }, 5000);
+        return;
+      }
+      clearTimeout(armed); armed = null;
+      const r = await api('/admin/push/broadcast', { method: 'POST', body: { title: title.value.trim(), body: body.value.trim() } });
+      toast(`Sent to ${r.sent.toLocaleString()} ${r.sent === 1 ? 'phone' : 'phones'}`);
+      load();
+    }, { disabled: !st.phones || st.next_send_in > 0 });
+    clear(card).append(
+      h('div', { class: 'card-head' }, h('h2', { class: 'dsp' }, 'Send a notification'),
+        h('span', { class: 'muted' }, 'Goes only to phones that turned on notifications in the app')),
+      editable ? h('div', { style: { display: 'grid', gap: '10px', marginTop: '10px', maxWidth: '560px' } },
+        title, body, count,
+        h('div', { class: 'actions' }, send,
+          st.next_send_in > 0 ? h('span', { class: 'muted' }, `Next one possible in ${Math.ceil(st.next_send_in / 60)} min`)
+            : !st.phones ? h('span', { class: 'muted' }, 'No phones have turned on notifications yet') : null))
+        : h('p', { class: 'muted' }, `${st.phones.toLocaleString()} phones have notifications on. Your role can’t send.`),
+      h('p', { class: 'muted', style: { marginTop: '10px', fontSize: '13px' } },
+        'One notification every 30 minutes at most. The automatic “people are online” notification is set below.'));
+  };
+  load();
+  return card;
+}
+
 export function render(main) {
   main.append(h('div', { class: 'page-head' }, h('div', null, h('h1', { class: 'dsp' }, 'Settings'),
     h('p', { class: 'muted' }, `Signed in as ${auth.me.email} (${auth.me.role})`))),
-  settingsCard(), plansCard(), auth.can('admins:manage') ? adminsCard() : null);
+  pushCard(), settingsCard(), plansCard(), auth.can('admins:manage') ? adminsCard() : null);
 }
