@@ -237,13 +237,27 @@ function emailCard() {
       load();
     }, { disabled: !st.configured || !st.users || st.next_send_in > 0 || running });
 
-    const status = c ? h('p', { class: 'muted', style: { marginTop: '10px' } },
-      `Last email “${c.subject}”: `,
-      h('b', null, { running: 'sending', done: 'finished', failed: 'stopped (SMTP login failed)', stopped: 'stopped',
-        interrupted: 'interrupted (the server restarted)' }[c.status] || c.status),
-      ` · ${c.sent.toLocaleString()} of ${c.total.toLocaleString()} sent`,
-      c.failed ? ` · ${c.failed.toLocaleString()} failed` : '',
-      c.started_at ? ` · ${fmtDateTime(c.started_at)}` : '') : null;
+    const status = c ? h('div', { style: { marginTop: '10px', display: 'grid', gap: '6px' } }, ...[
+      h('p', { class: 'muted' },
+        `Last email “${c.subject}”: `,
+        h('b', null, { running: 'sending', done: 'finished', failed: 'stopped (SMTP login failed)',
+          stopped: 'stopped (the server restarted)', interrupted: 'interrupted (the server restarted)',
+          paused: 'paused (the email provider is refusing)' }[c.status] || c.status),
+        ` · ${c.sent.toLocaleString()} of ${c.total.toLocaleString()} sent`,
+        c.failed ? ` · ${c.failed.toLocaleString()} failed` : '',
+        c.started_at ? ` · ${fmtDateTime(c.started_at)}` : ''),
+      c.last_error && c.status !== 'done' ? h('p', { class: 'muted', style: { fontSize: '13px' } }, `Provider said: ${c.last_error}`) : null,
+      c.resumable && c.remaining && editable ? h('div', { class: 'actions' },
+        actionBtn(`Continue sending (${c.remaining.toLocaleString()} left)`, 'pri', async () => {
+          const r = await api('/admin/email/resume', { method: 'POST' });
+          toast(`Sending to the remaining ${r.remaining.toLocaleString()} users…`);
+          load();
+        }),
+        h('span', { class: 'muted' }, c.status === 'paused' ? 'Only people who haven’t got it yet. If the provider is still refusing, wait an hour or so first.'
+          : 'Only people who haven’t got it yet. This also starts by itself within a minute.')) : null,
+      ['interrupted', 'stopped'].includes(c.status) && !c.resumable ? h('p', { class: 'muted', style: { fontSize: '13px' } },
+        'This email was sent before the server recorded who got it, so it can’t continue without emailing everyone again.') : null,
+    ].filter(Boolean)) : null;
     const field = (name, el) => h('label', { style: { display: 'grid', gap: '4px' } }, h('small', { class: 'muted' }, name), el);
 
     clear(card).append(...[
