@@ -1,4 +1,4 @@
-// Settings: runtime flags/thresholds, premium plans and prices, admin accounts.
+// Settings: notifications and emails to users, runtime flags/thresholds, premium plans and prices, admin accounts.
 import { h, clear, api, auth, fmtDateTime, money, actionBtn, toast, titleCase } from '../lib.js';
 
 const META = {
@@ -187,8 +187,89 @@ function pushCard() {
   return card;
 }
 
+const INVITE = {
+  subject: 'Friends now works in your browser: add it to your home screen',
+  body: 'Hi!\n\nYou can now use Friends straight from your phone’s browser, no app store needed.\n\n'
+    + 'Open the link below, then tap Install (Android) or Share → Add to Home Screen (iPhone). '
+    + 'Friends gets its own icon and opens full screen, just like an app.\n\nSee you there!',
+  button: 'Open Friends',
+};
+
+function emailCard() {
+  const card = h('section', { class: 'card' }, h('div', { class: 'empty' }, 'Loading…'));
+  const editable = auth.can('settings:manage');
+  let poll = null;
+  const load = async () => {
+    clearTimeout(poll);
+    if (!card.isConnected && poll) return; // left the page
+    let st;
+    try { st = await api('/admin/email'); } catch (e) { clear(card).append(h('div', { class: 'empty' }, e.message)); return; }
+    const c = st.campaign;
+    const running = c && c.status === 'running';
+    if (running) poll = setTimeout(load, 3000);
+
+    const subject = h('input', { class: 'input wide', maxlength: '120', value: INVITE.subject, disabled: !editable, 'aria-label': 'Email subject' });
+    const body = h('textarea', { class: 'input wide', maxlength: '5000', rows: '8', disabled: !editable, 'aria-label': 'Email message',
+      style: { resize: 'vertical', minHeight: '140px', paddingTop: '10px' } });
+    body.value = INVITE.body;
+    const button = h('input', { class: 'input', maxlength: '40', value: INVITE.button, disabled: !editable, 'aria-label': 'Button text' });
+    const url = h('input', { class: 'input wide', maxlength: '500', value: st.app_url, disabled: !editable, 'aria-label': 'Button link' });
+    const content = () => {
+      if (!subject.value.trim() || !body.value.trim() || !button.value.trim()) throw new Error('Write a subject, a message and the button text');
+      return { subject: subject.value.trim(), body: body.value.trim(), button_text: button.value.trim(), button_url: url.value.trim() || null };
+    };
+    const test = actionBtn('Send a test to me', 'sec', async () => {
+      const r = await api('/admin/email/test', { method: 'POST', body: content() });
+      toast(`Test sent to ${r.sent_to}`);
+    }, { disabled: !st.configured });
+    const label = `Send to ${st.users.toLocaleString()} ${st.users === 1 ? 'user' : 'users'}`;
+    let armed = null;
+    const send = actionBtn(label, 'pri', async (b) => {
+      const msg = content();
+      if (!armed) { // first click asks to confirm
+        b.textContent = 'Click again to email everyone';
+        armed = setTimeout(() => { armed = null; if (b.isConnected) b.textContent = label; }, 5000);
+        return;
+      }
+      clearTimeout(armed); armed = null;
+      const r = await api('/admin/email/broadcast', { method: 'POST', body: msg });
+      toast(`Sending to ${r.total.toLocaleString()} users…`);
+      load();
+    }, { disabled: !st.configured || !st.users || st.next_send_in > 0 || running });
+
+    const status = c ? h('p', { class: 'muted', style: { marginTop: '10px' } },
+      `Last email “${c.subject}”: `,
+      h('b', null, { running: 'sending', done: 'finished', failed: 'stopped (SMTP login failed)', stopped: 'stopped',
+        interrupted: 'interrupted (the server restarted)' }[c.status] || c.status),
+      ` · ${c.sent.toLocaleString()} of ${c.total.toLocaleString()} sent`,
+      c.failed ? ` · ${c.failed.toLocaleString()} failed` : '',
+      c.started_at ? ` · ${fmtDateTime(c.started_at)}` : '') : null;
+    const field = (name, el) => h('label', { style: { display: 'grid', gap: '4px' } }, h('small', { class: 'muted' }, name), el);
+
+    clear(card).append(...[
+      h('div', { class: 'card-head' }, h('h2', { class: 'dsp' }, 'Send an email'),
+        h('span', { class: 'muted' }, 'To every user with an email address who hasn’t unsubscribed')),
+      !st.configured ? h('p', { class: 'muted', style: { marginTop: '10px' } },
+        'Email isn’t set up on the server yet: add SMTP_HOST, SMTP_USER, SMTP_PASSWORD and EMAIL_FROM to the server’s .env.') : null,
+      editable ? h('div', { style: { display: 'grid', gap: '10px', marginTop: '10px', maxWidth: '640px' } },
+        field('Subject', subject), field('Message (a blank line starts a new paragraph)', body),
+        h('div', { style: { display: 'grid', gridTemplateColumns: '180px 1fr', gap: '10px' } }, field('Button text', button), field('Button link', url)),
+        h('div', { class: 'actions' }, test, send,
+          st.next_send_in > 0 ? h('span', { class: 'muted' }, `Next one possible in ${Math.ceil(st.next_send_in / 3600)} h`)
+            : !st.users ? h('span', { class: 'muted' }, 'No users with an email address yet') : null))
+        : h('p', { class: 'muted' }, `${st.users.toLocaleString()} users can get emails. Your role can’t send.`),
+      status,
+      h('p', { class: 'muted', style: { marginTop: '10px', fontSize: '13px' } },
+        'One email to everyone per day at most. Every email has an unsubscribe link.',
+        st.apple_relay_skipped ? ` ${st.apple_relay_skipped.toLocaleString()} Sign in with Apple “Hide My Email” addresses are skipped until the sending domain is registered with Apple.` : ''),
+    ].filter(Boolean));
+  };
+  load();
+  return card;
+}
+
 export function render(main) {
   main.append(h('div', { class: 'page-head' }, h('div', null, h('h1', { class: 'dsp' }, 'Settings'),
     h('p', { class: 'muted' }, `Signed in as ${auth.me.email} (${auth.me.role})`))),
-  pushCard(), settingsCard(), plansCard(), auth.can('admins:manage') ? adminsCard() : null);
+  pushCard(), emailCard(), settingsCard(), plansCard(), auth.can('admins:manage') ? adminsCard() : null);
 }
